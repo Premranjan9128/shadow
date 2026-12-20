@@ -10,6 +10,7 @@
 
 require("dotenv").config();
 const path = require("path");
+const crypto = require("crypto");
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
@@ -19,7 +20,7 @@ const rateLimit = require("express-rate-limit");
 const app = express();
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors());
-app.use(express.json({ limit: "256kb" }));
+app.use(express.json({ limit: "2mb" }));
 
 const webDir = path.join(__dirname, "../web_preview");
 app.use(express.static(webDir));
@@ -33,6 +34,9 @@ const JWT_SECRET = process.env.JWT_SECRET || "dev-only-change-in-production";
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const MOCK_MODE = process.env.MOCK_MODE === "true" || !GEMINI_API_KEY;
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || "";
+const CLOUD_SYNC_ENABLED = Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY);
 
 // In-memory conversation store for starter demo.
 // Replace with Firestore / Supabase / PostgreSQL in production.
@@ -267,6 +271,136 @@ app.delete("/api/ai/history/:conversationId", requireAuth, (req, res) => {
 app.delete("/api/ai/history", requireAuth, (req, res) => {
   conversationsByUser.delete(req.user.sub);
   res.json({ deletedAll: true });
+});
+
+/* ==================== CLOUD SYNC (SUPABASE REST PROXY) ==================== */
+function hashCloudPassword(password, salt) {
+  return crypto.createHash("sha256").update(`${salt}::${password}`).digest("hex");
+}
+
+async function supabaseFetch(endpoint, options = {}) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${endpoint}`, {
+    ...options,
+    headers: {
+      apikey: SUPABASE_SERVICE_KEY,
+      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    },
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { /* ignore */ }
+  return { ok: res.ok, status: res.status, data: json };
+}
+
+app.get("/api/sync/status", (req, res) => {
+  res.json({ enabled: CLOUD_SYNC_ENABLED });
+});
+
+app.post("/api/sync/signup", async (req, res) => {
+  if (!CLOUD_SYNC_ENABLED) {
+    return res.status(503).json({ error: "CLOUD_DISABLED", message: "Cloud sync not configured." });
+  }
+  const name = String(req.body?.name || "").trim();
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+  if (!name || !email || password.length < 4) {
+    return res.status(400).json({ error: "INVALID_INPUT", message: "Name, email, and password (min 4 chars) required." });
+  }
+
+  const existing = await supabaseFetch(`shadow_users?email=eq.${encodeURIComponent(email)}&select=id`);
+  if (existing.ok && Array.isArray(existing.data) && existing.data.length > 0) {
+    return res.status(409).json({ error: "EXISTS", message: "Account already exists. Please login." });
+  }
+
+  const id = `usr_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+  const salt = `salt_${crypto.randomBytes(8).toString("hex")}`;
+  const password_hash = hashCloudPassword(password, salt);
+  const initialState = req.body?.initialState && typeof req.body.initialState === "object" ? req.body.initialState : {};
+
+  const insertRes = await supabaseFetch("shadow_users", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      id,
+      email,
+      name,
+      salt,
+      password_hash,
+      state_json: initialState,
+      updated_at: new Date().toISOString(),
+    }),
+  });
+
+  if (!insertRes.ok) {
+    return res.status(500).json({ error: "DB_ERROR", message: "Could not create cloud account." });
+  }
+
+  const token = jwt.sign({ sub: id, email, name }, JWT_SECRET, { expiresIn: "30d" });
+  res.json({ token, user: { id, name, email }, state: initialState });
+});
+
+app.post("/api/sync/login", async (req, res) => {
+  if (!CLOUD_SYNC_ENABLED) {
+    return res.status(503).json({ error: "CLOUD_DISABLED", message: "Cloud sync not configured." });
+  }
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+  if (!email || !password) {
+    return res.status(400).json({ error: "INVALID_INPUT", message: "Email and password required." });
+  }
+
+  const q = await supabaseFetch(`shadow_users?email=eq.${encodeURIComponent(email)}&select=id,email,name,salt,password_hash,state_json,updated_at`);
+  if (!q.ok || !Array.isArray(q.data) || q.data.length === 0) {
+    return res.status(401).json({ error: "NOT_FOUND", message: "No cloud account found for that email/username." });
+  }
+
+  const row = q.data[0];
+  const attempted = hashCloudPassword(password, row.salt);
+  if (attempted !== row.password_hash) {
+    return res.status(401).json({ error: "BAD_PASSWORD", message: "Wrong password. Please try again." });
+  }
+
+  const token = jwt.sign({ sub: row.id, email: row.email, name: row.name }, JWT_SECRET, { expiresIn: "30d" });
+  res.json({
+    token,
+    user: { id: row.id, name: row.name, email: row.email },
+    state: row.state_json || {},
+    updatedAt: row.updated_at,
+  });
+});
+
+app.get("/api/sync/state", requireAuth, async (req, res) => {
+  if (!CLOUD_SYNC_ENABLED) {
+    return res.status(503).json({ error: "CLOUD_DISABLED" });
+  }
+  const q = await supabaseFetch(`shadow_users?id=eq.${encodeURIComponent(req.user.sub)}&select=state_json,updated_at`);
+  if (!q.ok || !Array.isArray(q.data) || q.data.length === 0) {
+    return res.status(404).json({ error: "NOT_FOUND" });
+  }
+  res.json({ state: q.data[0].state_json || {}, updatedAt: q.data[0].updated_at });
+});
+
+app.put("/api/sync/state", requireAuth, async (req, res) => {
+  if (!CLOUD_SYNC_ENABLED) {
+    return res.status(503).json({ error: "CLOUD_DISABLED" });
+  }
+  const nextState = req.body?.state;
+  if (!nextState || typeof nextState !== "object") {
+    return res.status(400).json({ error: "INVALID_STATE" });
+  }
+  const upd = await supabaseFetch(`shadow_users?id=eq.${encodeURIComponent(req.user.sub)}`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      state_json: nextState,
+      updated_at: new Date().toISOString(),
+    }),
+  });
+  if (!upd.ok) {
+    return res.status(500).json({ error: "DB_ERROR" });
+  }
+  res.json({ synced: true, updatedAt: new Date().toISOString() });
 });
 
 if (require.main === module) {

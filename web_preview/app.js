@@ -263,12 +263,101 @@
   let focusStrictLock = true;
   let scheduleCheckInterval = null;
 
+  const CLOUD_TOKEN_KEY = "shadow_cloud_token_v1";
+  const CLOUD_USER_KEY = "shadow_cloud_user_v1";
+  let cloudSyncEnabled = false;
+  let cloudToken = localStorage.getItem(CLOUD_TOKEN_KEY) || null;
+  let cloudSyncTimer = null;
+
+  function updateCloudSyncUI(labelText) {
+    const label = document.getElementById("cloudSyncLabel");
+    if (!label) return;
+    if (labelText) {
+      label.textContent = labelText;
+      return;
+    }
+    if (cloudSyncEnabled && cloudToken) {
+      label.textContent = "Cloud Synced • Sync Now";
+    } else if (cloudSyncEnabled) {
+      label.textContent = "Cloud Ready (Login)";
+    } else {
+      label.textContent = "Local Device Only";
+    }
+  }
+
+  async function detectCloudSync() {
+    if (location.protocol !== "http:" && location.protocol !== "https:") return false;
+    try {
+      const res = await fetch("/api/sync/status");
+      if (!res.ok) return false;
+      const data = await res.json();
+      cloudSyncEnabled = Boolean(data?.enabled);
+      updateCloudSyncUI();
+      return cloudSyncEnabled;
+    } catch {
+      cloudSyncEnabled = false;
+      updateCloudSyncUI();
+      return false;
+    }
+  }
+
+  async function pushStateToCloudNow() {
+    if (!cloudSyncEnabled || !cloudToken || !currentUser) return false;
+    updateCloudSyncUI("Syncing…");
+    try {
+      const res = await fetch("/api/sync/state", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${cloudToken}`,
+        },
+        body: JSON.stringify({ state }),
+      });
+      if (res.ok) {
+        updateCloudSyncUI("Cloud Synced • Sync Now");
+        return true;
+      }
+      updateCloudSyncUI("Sync Retry Needed");
+      return false;
+    } catch {
+      updateCloudSyncUI("Offline • Saved Locally");
+      return false;
+    }
+  }
+
+  async function pullStateFromCloud(silent = false) {
+    if (!cloudSyncEnabled || !cloudToken || !currentUser) return false;
+    try {
+      const res = await fetch("/api/sync/state", {
+        headers: { Authorization: `Bearer ${cloudToken}` },
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (data?.state && typeof data.state === "object" && Object.keys(data.state).length > 0) {
+        localStorage.setItem(getUserStorageKey(currentUser.id), JSON.stringify(data.state));
+        state = loadState(currentUser.id);
+        renderAll();
+      }
+      updateCloudSyncUI("Cloud Synced • Sync Now");
+      if (!silent) showToast("Synced with Cloud! ☁✅");
+      return true;
+    } catch {
+      if (!silent) showToast("Could not reach Cloud — using local data.");
+      return false;
+    }
+  }
+
   function saveState() {
     if (!currentUser) return;
     try {
       localStorage.setItem(getUserStorageKey(currentUser.id), JSON.stringify(state));
     } catch {
       showToast("Storage full — consider clearing old chats.");
+    }
+    if (cloudSyncEnabled && cloudToken) {
+      clearTimeout(cloudSyncTimer);
+      updateCloudSyncUI("Syncing…");
+      cloudSyncTimer = setTimeout(() => { pushStateToCloudNow(); }, 900);
     }
   }
 
@@ -307,7 +396,7 @@
     switchAuthTab("login");
   }
 
-  function enterApp(user) {
+  function enterApp(user, skipCloudPull = false) {
     currentUser = user;
     localStorage.setItem(SESSION_KEY, user.id);
     state = loadState(user.id);
@@ -316,6 +405,9 @@
     updateUserCardUI();
     renderAll();
     refreshBackendStatus();
+    if (!skipCloudPull && cloudSyncEnabled && cloudToken) {
+      pullStateFromCloud(true);
+    }
   }
 
   function logoutUser() {
@@ -323,8 +415,12 @@
     closeVoiceAssistant();
     stopFocusShield(false);
     if (pomoInterval) { clearInterval(pomoInterval); pomoInterval = null; }
+    clearTimeout(cloudSyncTimer);
     currentUser = null;
+    cloudToken = null;
     localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(CLOUD_TOKEN_KEY);
+    localStorage.removeItem(CLOUD_USER_KEY);
     state = createDefaultState();
     showAuthScreen();
     showToast("Logged out safely.");
@@ -2547,9 +2643,10 @@
   }
 
   /* ==================== EVENT WIRING ==================== */
-  document.addEventListener("DOMContentLoaded", () => {
+  document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("eventDate").value = todayISO(1);
     renderSuggestions();
+    await detectCloudSync();
 
     // Auth tab & form handlers
     document.getElementById("authTabLogin").addEventListener("click", () => switchAuthTab("login"));
@@ -2565,6 +2662,34 @@
       if (!name || !email || password.length < 4) {
         showAuthError("Please enter your name, email/username, and a password (min 4 characters).");
         return;
+      }
+
+      if (cloudSyncEnabled) {
+        try {
+          const initialState = createDefaultState();
+          const res = await fetch("/api/sync/signup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, email, password, initialState }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showAuthError(data.message || "Could not create cloud account.");
+            return;
+          }
+          cloudToken = data.token;
+          localStorage.setItem(CLOUD_TOKEN_KEY, cloudToken);
+          localStorage.setItem(CLOUD_USER_KEY, JSON.stringify(data.user));
+          localStorage.setItem(getUserStorageKey(data.user.id), JSON.stringify(initialState));
+          e.target.reset();
+          enterApp(data.user, true);
+          updateCloudSyncUI();
+          showToast(`Welcome, ${name}! Cloud Sync is active ☁`);
+          return;
+        } catch {
+          showAuthError("Could not reach Cloud server. Check your internet.");
+          return;
+        }
       }
 
       const users = loadUsers();
@@ -2589,6 +2714,36 @@
       showAuthError("");
       const email = document.getElementById("loginEmail").value.trim().toLowerCase();
       const password = document.getElementById("loginPassword").value;
+
+      if (cloudSyncEnabled) {
+        try {
+          const res = await fetch("/api/sync/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showAuthError(data.message || "Login failed.");
+            return;
+          }
+          cloudToken = data.token;
+          localStorage.setItem(CLOUD_TOKEN_KEY, cloudToken);
+          localStorage.setItem(CLOUD_USER_KEY, JSON.stringify(data.user));
+          if (data.state && typeof data.state === "object" && Object.keys(data.state).length > 0) {
+            localStorage.setItem(getUserStorageKey(data.user.id), JSON.stringify(data.state));
+          }
+          e.target.reset();
+          enterApp(data.user, true);
+          updateCloudSyncUI();
+          showToast(`Welcome back, ${data.user.name}! Synced from Cloud ☁`);
+          return;
+        } catch {
+          showAuthError("Could not reach Cloud server. Check your internet.");
+          return;
+        }
+      }
+
       const users = loadUsers();
       const user = users.find((u) => u.email === email);
 
@@ -2609,12 +2764,29 @@
     });
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
-      openConfirmModal("Logout?", "Your data stays safely saved in your account on this device.", logoutUser);
+      openConfirmModal("Logout?", "Your data stays safely saved in your account.", logoutUser);
+    });
+
+    document.getElementById("cloudSyncBtn").addEventListener("click", async () => {
+      if (!cloudSyncEnabled || !cloudToken) {
+        showToast("Add SUPABASE_URL & SUPABASE_SERVICE_KEY in Vercel to enable Phone ↔ PC Cloud Sync!");
+        return;
+      }
+      await pushStateToCloudNow();
+      await pullStateFromCloud(false);
     });
 
     // Auto-restore saved session if already logged in
-    const savedSessionId = localStorage.getItem(SESSION_KEY);
-    const savedUser = savedSessionId ? loadUsers().find((u) => u.id === savedSessionId) : null;
+    let savedUser = null;
+    if (cloudSyncEnabled && cloudToken) {
+      try {
+        savedUser = JSON.parse(localStorage.getItem(CLOUD_USER_KEY) || "null");
+      } catch { savedUser = null; }
+    }
+    if (!savedUser) {
+      const savedSessionId = localStorage.getItem(SESSION_KEY);
+      savedUser = savedSessionId ? loadUsers().find((u) => u.id === savedSessionId) : null;
+    }
     if (savedUser) {
       enterApp(savedUser);
     } else {
