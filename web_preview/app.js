@@ -315,6 +315,7 @@
     document.getElementById("appShell").classList.remove("hidden");
     updateUserCardUI();
     renderAll();
+    refreshBackendStatus();
   }
 
   function logoutUser() {
@@ -379,6 +380,21 @@
     document.getElementById("rateLimitInfo").textContent = `Rate limit: ${left}/${RATE_LIMIT_MAX} requests left this min`;
   }
 
+  let backendLive = false;
+
+  async function refreshBackendStatus() {
+    if (location.protocol !== "http:" && location.protocol !== "https:") return;
+    try {
+      const res = await fetch("/health");
+      if (!res.ok) return;
+      const data = await res.json();
+      backendLive = data?.mode === "live";
+      updateServiceStatusUI();
+    } catch {
+      backendLive = false;
+    }
+  }
+
   function updateServiceStatusUI() {
     const dot = document.getElementById("serviceDot");
     const label = document.getElementById("serviceLabel");
@@ -394,9 +410,11 @@
       btn.textContent = "⚡ Go Online";
     } else {
       dot.classList.remove("offline");
-      label.textContent = "Demo Mode • Ready";
+      label.textContent = backendLive ? "Live Gemini AI • Ready" : "Demo Mode • Ready";
       banner.classList.add("hidden");
-      statusText.textContent = "Your personal Life OS coach • Privacy-first";
+      statusText.textContent = backendLive
+        ? "Live Gemini AI connected • Privacy-first"
+        : "Your personal Life OS coach • Privacy-first";
       btn.textContent = "⚡ Offline Test";
     }
   }
