@@ -9,6 +9,7 @@
  */
 
 require("dotenv").config();
+const path = require("path");
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
@@ -16,9 +17,16 @@ const jwt = require("jsonwebtoken");
 const rateLimit = require("express-rate-limit");
 
 const app = express();
-app.use(helmet());
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors());
 app.use(express.json({ limit: "256kb" }));
+
+const webDir = path.join(__dirname, "../web_preview");
+app.use(express.static(webDir));
+
+app.get("/", (req, res) => {
+  res.sendFile(path.join(webDir, "index.html"));
+});
 
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || "dev-only-change-in-production";

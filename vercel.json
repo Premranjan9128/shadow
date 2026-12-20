@@ -1,10 +1,16 @@
 {
   "version": 2,
+  "framework": null,
+  "buildCommand": "node -e \"console.log('SHADOW ready')\"",
+  "outputDirectory": "web_preview",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "web_preview/**"
+    }
+  },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.js" },
     { "source": "/auth/(.*)", "destination": "/api/index.js" },
-    { "source": "/health", "destination": "/api/index.js" },
-    { "source": "/", "destination": "/web_preview/index.html" },
-    { "source": "/(.*)", "destination": "/web_preview/$1" }
+    { "source": "/health", "destination": "/api/index.js" }
   ]
 }
