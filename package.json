@@ -1,11 +1,10 @@
 {
-  "name": "shadow-ai-backend",
+  "name": "shadow-life-os",
   "version": "1.0.0",
-  "description": "Secure backend proxy for SHADOW AI (keeps API keys off the Flutter app)",
-  "main": "server.js",
+  "description": "SHADOW Personal Life OS (Web App + Secure SHADOW AI Backend)",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "build": "node -e \"console.log('SHADOW ready')\"",
+    "start": "node backend/server.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
