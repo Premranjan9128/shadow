@@ -279,19 +279,23 @@ function hashCloudPassword(password, salt) {
 }
 
 async function supabaseFetch(endpoint, options = {}) {
+  const headers = {
+    apikey: SUPABASE_SERVICE_KEY,
+    "Content-Type": "application/json",
+    ...(options.headers || {}),
+  };
+  // Legacy service_role keys are JWTs (eyJ...); new sb_secret_ keys must not be sent as Bearer JWTs
+  if (SUPABASE_SERVICE_KEY.startsWith("eyJ")) {
+    headers.Authorization = `Bearer ${SUPABASE_SERVICE_KEY}`;
+  }
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${endpoint}`, {
     ...options,
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
+    headers,
   });
   const text = await res.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* ignore */ }
-  return { ok: res.ok, status: res.status, data: json };
+  return { ok: res.ok, status: res.status, data: json, raw: text };
 }
 
 app.get("/api/sync/status", (req, res) => {
@@ -334,7 +338,9 @@ app.post("/api/sync/signup", async (req, res) => {
   });
 
   if (!insertRes.ok) {
-    return res.status(500).json({ error: "DB_ERROR", message: "Could not create cloud account." });
+    const detail = insertRes.data?.message || insertRes.data?.hint || `HTTP ${insertRes.status}`;
+    console.error("Supabase signup error:", insertRes.status, insertRes.raw);
+    return res.status(500).json({ error: "DB_ERROR", message: `Could not create cloud account (${detail}).` });
   }
 
   const token = jwt.sign({ sub: id, email, name }, JWT_SECRET, { expiresIn: "30d" });
