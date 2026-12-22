@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#06b6d4" />
+  <meta name="theme-color" content="#4f46e5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SHADOW" />
@@ -573,6 +573,34 @@
         <div class="cards-grid" id="progressDetails"></div>
       </section>
     </main>
+
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav class="mobile-bottom-nav" id="mobileBottomNav">
+      <button type="button" class="mbn-item active" data-view="ai">
+        <span class="mbn-icon">◈</span>
+        <span>AI</span>
+      </button>
+      <button type="button" class="mbn-item" data-view="todo">
+        <span class="mbn-icon">☑</span>
+        <span>Tasks</span>
+      </button>
+      <button type="button" class="mbn-item" data-view="study">
+        <span class="mbn-icon">▤</span>
+        <span>Study</span>
+      </button>
+      <button type="button" class="mbn-item" data-view="fitness">
+        <span class="mbn-icon">⚡</span>
+        <span>Gym</span>
+      </button>
+      <button type="button" class="mbn-item" data-view="focus">
+        <span class="mbn-icon">🛡</span>
+        <span>Focus</span>
+      </button>
+      <button type="button" class="mbn-item" id="mobileMoreBtn">
+        <span class="mbn-icon">☰</span>
+        <span>More</span>
+      </button>
+    </nav>
   </div>
 
   <!-- ==================== PERMISSIONS MODAL ==================== -->
@@ -657,6 +685,11 @@
         <button type="button" class="va-chip" data-va-prompt="Kal ka study plan bana do">📚 Study Plan</button>
         <button type="button" class="va-chip" data-va-prompt="Motivate me">🔥 Motivate Me</button>
       </div>
+
+      <form class="va-text-form" id="vaTextForm">
+        <input type="text" id="vaTextInput" placeholder="Or type here &amp; AI will reply in voice…" autocomplete="off" />
+        <button type="submit" class="primary-sm-btn">Send</button>
+      </form>
 
       <div class="va-controls">
         <button type="button" class="ghost-btn" id="vaPauseBtn">⏸ Pause</button>

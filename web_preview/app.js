@@ -518,11 +518,12 @@
   /* ==================== NAVIGATION ==================== */
   function switchView(viewName) {
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-    document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".nav-item, .mbn-item").forEach((b) => b.classList.remove("active"));
     const target = document.getElementById(`view-${viewName}`);
     if (target) target.classList.add("active");
-    const navBtn = document.querySelector(`.nav-item[data-view="${viewName}"]`);
-    if (navBtn) navBtn.classList.add("active");
+    document.querySelectorAll(`.nav-item[data-view="${viewName}"], .mbn-item[data-view="${viewName}"]`).forEach((b) => {
+      b.classList.add("active");
+    });
 
     closeMobileDrawer();
     renderAll();
@@ -1450,14 +1451,15 @@
     let baseAmp = 4;
     let speed = 0.045;
     let layers = [
-      { color: "rgba(34, 211, 238, 0.9)", width: 2.4, freq: 0.022, mult: 1.0, offset: 0 },
-      { color: "rgba(14, 165, 233, 0.55)", width: 1.8, freq: 0.031, mult: 0.72, offset: 1.6 },
-      { color: "rgba(165, 243, 252, 0.35)", width: 1.3, freq: 0.017, mult: 0.5, offset: 3.1 },
+      { color: "rgba(79, 70, 229, 0.85)", width: 2.5, freq: 0.022, mult: 1.0, offset: 0 },
+      { color: "rgba(14, 165, 233, 0.6)", width: 1.9, freq: 0.031, mult: 0.72, offset: 1.6 },
+      { color: "rgba(99, 102, 241, 0.35)", width: 1.3, freq: 0.017, mult: 0.5, offset: 3.1 },
     ];
 
     if (vaState === "listening") {
-      baseAmp = 10 + micLevel * 20;
-      speed = 0.09;
+      const organic = 0.7 + 0.3 * Math.sin(vaWavePhase * 1.9);
+      baseAmp = 11 + Math.max(micLevel * 18, organic * 7);
+      speed = 0.095;
     } else if (vaState === "thinking") {
       baseAmp = 12;
       speed = 0.14;
@@ -1466,9 +1468,9 @@
       baseAmp = 14 + pulse * 14;
       speed = 0.12;
       layers = [
-        { color: "rgba(52, 211, 153, 0.92)", width: 2.6, freq: 0.026, mult: 1.0, offset: 0 },
-        { color: "rgba(34, 211, 238, 0.65)", width: 2.0, freq: 0.035, mult: 0.78, offset: 1.4 },
-        { color: "rgba(167, 243, 208, 0.38)", width: 1.4, freq: 0.019, mult: 0.52, offset: 2.8 },
+        { color: "rgba(16, 185, 129, 0.9)", width: 2.6, freq: 0.026, mult: 1.0, offset: 0 },
+        { color: "rgba(14, 165, 233, 0.65)", width: 2.0, freq: 0.035, mult: 0.78, offset: 1.4 },
+        { color: "rgba(79, 70, 229, 0.4)", width: 1.4, freq: 0.019, mult: 0.52, offset: 2.8 },
       ];
     }
 
@@ -1519,30 +1521,82 @@
     if (labelText) label.textContent = labelText;
   }
 
+  let vaTtsKeepAlive = null;
+
+  function unlockSpeechAudio() {
+    if (!("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const warm = new SpeechSynthesisUtterance(" ");
+      warm.volume = 0;
+      window.speechSynthesis.speak(warm);
+    } catch { /* ignore */ }
+  }
+
+  function pickBestVoice(lang) {
+    if (!("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    const short = lang.split("-")[0].toLowerCase();
+    return (
+      voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(short)) ||
+      voices[0]
+    );
+  }
+
   function speakForVoiceAssistant(html, onDone) {
     if (!("speechSynthesis" in window)) {
       if (typeof onDone === "function") onDone();
       return;
     }
+    if (vaTtsKeepAlive) { clearInterval(vaTtsKeepAlive); vaTtsKeepAlive = null; }
     window.speechSynthesis.cancel();
     const text = formatForSpeech(html);
     if (!text) {
       if (typeof onDone === "function") onDone();
       return;
     }
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = getVaLang();
-    utter.rate = getVaSpeed();
-    utter.onstart = () => {
-      if (vaOpen) setVaState("speaking", "SHADOW AI is speaking… (tap orb to interrupt)");
-    };
-    utter.onend = () => {
-      if (typeof onDone === "function") onDone();
-    };
-    utter.onerror = () => {
-      if (typeof onDone === "function") onDone();
-    };
-    window.speechSynthesis.speak(utter);
+
+    // Split into clean sentences so mobile browsers never cut off long replies
+    const chunks = text.match(/[^.!?]+[.!?]*/g)?.map((s) => s.trim()).filter(Boolean) || [text];
+    const lang = getVaLang();
+    const rate = getVaSpeed();
+    const voice = pickBestVoice(lang);
+    let idx = 0;
+
+    if (vaOpen) setVaState("speaking", "SHADOW AI is speaking… (tap orb to interrupt)");
+
+    // Chrome Android/Desktop keep-alive so speechSynthesis never stalls mid-reply
+    vaTtsKeepAlive = setInterval(() => {
+      if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+    }, 3000);
+
+    function speakNext() {
+      if (!vaOpen) {
+        if (vaTtsKeepAlive) { clearInterval(vaTtsKeepAlive); vaTtsKeepAlive = null; }
+        return;
+      }
+      if (idx >= chunks.length) {
+        if (vaTtsKeepAlive) { clearInterval(vaTtsKeepAlive); vaTtsKeepAlive = null; }
+        if (typeof onDone === "function") onDone();
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(chunks[idx++]);
+      utter.lang = lang;
+      utter.rate = rate;
+      if (voice) utter.voice = voice;
+      utter.onend = speakNext;
+      utter.onerror = () => {
+        if (vaTtsKeepAlive) { clearInterval(vaTtsKeepAlive); vaTtsKeepAlive = null; }
+        if (typeof onDone === "function") onDone();
+      };
+      window.speechSynthesis.speak(utter);
+    }
+
+    speakNext();
   }
 
   function stopVaRecognition() {
@@ -1556,17 +1610,20 @@
     if (!vaOpen || vaPaused) return;
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      setVaState("idle", "Voice requires Chrome or Microsoft Edge");
-      showToast("Voice Talk needs Google Chrome or Edge.");
+      setVaState("idle", "Mic not supported here — type below & AI will speak!");
       return;
     }
 
+    // Release getUserMedia stream so Android Chrome doesn't block SpeechRecognition
+    stopVaMicAnalyser();
     stopVaRecognition();
+    if (vaTtsKeepAlive) { clearInterval(vaTtsKeepAlive); vaTtsKeepAlive = null; }
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 
     try {
       vaRecognition = new SpeechRec();
       vaRecognition.lang = getVaLang();
+      vaRecognition.continuous = false;
       vaRecognition.interimResults = true;
       vaRecognition.maxAlternatives = 1;
 
@@ -1644,6 +1701,7 @@
 
   function openVoiceAssistant() {
     stopVoiceListening();
+    unlockSpeechAudio();
     vaOpen = true;
     vaPaused = false;
     document.getElementById("vaPauseBtn").textContent = "⏸ Pause";
@@ -1652,7 +1710,6 @@
       "Hey! I'm SHADOW AI. Speak in English or Hinglish — I'm listening.";
     document.getElementById("voiceAssistantOverlay").classList.remove("hidden");
     startVaWaveLoop();
-    startVaMicAnalyser();
     startVaListening();
   }
 
@@ -1661,6 +1718,7 @@
     vaPaused = false;
     stopVaRecognition();
     stopVaMicAnalyser();
+    if (vaTtsKeepAlive) { clearInterval(vaTtsKeepAlive); vaTtsKeepAlive = null; }
     if (vaWaveRaf) { cancelAnimationFrame(vaWaveRaf); vaWaveRaf = null; }
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVaState("idle", "Tap the orb to start talking");
@@ -2793,13 +2851,17 @@
       showAuthScreen();
     }
 
-    // Sidebar navigation
-    document.querySelectorAll(".nav-item").forEach((btn) => {
+    // Sidebar & Mobile Bottom navigation
+    document.querySelectorAll(".nav-item, .mbn-item[data-view]").forEach((btn) => {
       btn.addEventListener("click", () => switchView(btn.dataset.view));
     });
 
     // Mobile drawer
     document.getElementById("mobileMenuBtn").addEventListener("click", () => {
+      document.getElementById("sidebar").classList.toggle("open");
+      document.getElementById("drawerBackdrop").classList.toggle("open");
+    });
+    document.getElementById("mobileMoreBtn").addEventListener("click", () => {
       document.getElementById("sidebar").classList.toggle("open");
       document.getElementById("drawerBackdrop").classList.toggle("open");
     });
@@ -2848,9 +2910,31 @@
       startVaListening();
     });
     document.getElementById("vaTalkBtn").addEventListener("click", () => {
+      unlockSpeechAudio();
       vaPaused = false;
       document.getElementById("vaPauseBtn").textContent = "⏸ Pause";
       startVaListening();
+    });
+    document.getElementById("vaTextForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!vaOpen) return;
+      const inputEl = document.getElementById("vaTextInput");
+      const text = inputEl.value.trim();
+      if (!text) return;
+      inputEl.value = "";
+      unlockSpeechAudio();
+      stopVaRecognition();
+      setVaState("thinking", "SHADOW AI is thinking…");
+      document.getElementById("vaUserLine").textContent = `You: "${text}"`;
+      sendChatMessage(text, {
+        onReply: (aiMsg) => {
+          if (!vaOpen) return;
+          document.getElementById("vaAiLine").textContent = stripHtml(aiMsg.html) || "Done!";
+          speakForVoiceAssistant(aiMsg.html, () => {
+            if (vaOpen && !vaPaused) setVaState("idle", "Tap 'Speak Now' or type below");
+          });
+        },
+      });
     });
     document.querySelectorAll("[data-va-prompt]").forEach((btn) => {
       btn.addEventListener("click", () => {
