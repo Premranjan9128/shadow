@@ -89,7 +89,12 @@
       </div>
 
       <nav class="nav-list" id="navList">
-        <button class="nav-item active" data-view="ai">
+        <button class="nav-item active" data-view="home">
+          <span class="nav-icon">⌂</span>
+          <span>Home</span>
+        </button>
+
+        <button class="nav-item" data-view="ai">
           <span class="nav-icon">◈</span>
           <span>SHADOW AI</span>
           <span class="nav-pill">AI</span>
@@ -176,8 +181,31 @@
 
     <!-- Main Content Area -->
     <main class="main-area">
+      <!-- ==================== HOME DASHBOARD VIEW ==================== -->
+      <section class="view active" id="view-home">
+        <div class="home-hero">
+          <div class="home-hero-inner">
+            <div class="home-hero-top">
+              <div>
+                <div class="home-date" id="homeDateLabel">Today</div>
+                <h1 class="home-greeting" id="homeGreeting">Welcome back!</h1>
+              </div>
+              <div class="home-hero-actions">
+                <button type="button" class="home-pill-btn" id="homeVoiceTalkBtn">🎙 Voice Talk</button>
+                <button type="button" class="home-pill-btn" id="homeDailyReportBtn">📊 Report</button>
+              </div>
+            </div>
+          </div>
+          <div class="home-hero-curve"></div>
+        </div>
+
+        <div class="home-grid-wrap">
+          <div class="home-grid" id="homeTileGrid"></div>
+        </div>
+      </section>
+
       <!-- ==================== SHADOW AI VIEW ==================== -->
-      <section class="view active" id="view-ai">
+      <section class="view" id="view-ai">
         <div class="ai-layout">
           <!-- Conversation History Panel -->
           <aside class="ai-history-panel" id="aiHistoryPanel">
@@ -585,7 +613,11 @@
 
     <!-- Mobile Bottom Navigation Bar -->
     <nav class="mobile-bottom-nav" id="mobileBottomNav">
-      <button type="button" class="mbn-item active" data-view="ai">
+      <button type="button" class="mbn-item active" data-view="home">
+        <span class="mbn-icon">⌂</span>
+        <span>Home</span>
+      </button>
+      <button type="button" class="mbn-item" data-view="ai">
         <span class="mbn-icon">◈</span>
         <span>AI</span>
       </button>
@@ -604,10 +636,6 @@
       <button type="button" class="mbn-item" data-view="focus">
         <span class="mbn-icon">🛡</span>
         <span>Focus</span>
-      </button>
-      <button type="button" class="mbn-item" id="mobileMoreBtn">
-        <span class="mbn-icon">☰</span>
-        <span>More</span>
       </button>
     </nav>
   </div>

@@ -435,7 +435,7 @@
     document.getElementById("authScreen").classList.add("hidden");
     document.getElementById("appShell").classList.remove("hidden");
     updateUserCardUI();
-    renderAll();
+    switchView("home");
     refreshBackendStatus();
     if (!skipCloudPull && cloudSyncEnabled && cloudToken) {
       pullStateFromCloud(true);
@@ -2714,10 +2714,132 @@
     }
   }
 
+  function renderHome() {
+    const grid = document.getElementById("homeTileGrid");
+    if (!grid) return;
+
+    const hr = new Date().getHours();
+    const greetWord = hr < 12 ? "Good Morning" : hr < 17 ? "Good Afternoon" : "Good Evening";
+    const userName = currentUser?.name ? `, ${currentUser.name.split(" ")[0]}` : "";
+    const greetEl = document.getElementById("homeGreeting");
+    const dateEl = document.getElementById("homeDateLabel");
+    if (greetEl) greetEl.textContent = `${greetWord}${userName}!`;
+    if (dateEl) {
+      dateEl.textContent = new Date().toLocaleDateString(undefined, {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+      });
+    }
+
+    const pendingTasks = state.todo.filter((t) => !t.done).length;
+    const pendingChapters = state.study.reduce((s, x) => s + Math.max(0, (x.totalChapters || 0) - (x.doneChapters || 0)), 0);
+    const todayKey = getTodayDayKey();
+    const todayGym = state.weeklyWorkoutPlan?.[todayKey]?.focus || "Rest Day";
+    const spent = state.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const habitsDone = state.habits.filter((h) => h.doneToday).length;
+    const schedCount = getTodayMasterSchedule().length;
+
+    const tiles = [
+      {
+        title: "SHADOW AI",
+        sub: backendLive ? "Live Gemini" : "Smart Chat",
+        action: () => switchView("ai"),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg>`,
+      },
+      {
+        title: "Voice Talk",
+        sub: "Speak with AI",
+        action: () => openVoiceAssistant(),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>`,
+      },
+      {
+        title: "To-Do List",
+        sub: `${pendingTasks} pending`,
+        action: () => switchView("todo"),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#0ea5e9" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 11l2 2 4-4"/><line x1="9" y1="16" x2="15" y2="16"/></svg>`,
+      },
+      {
+        title: "Study Planner",
+        sub: `${pendingChapters} ch. left`,
+        action: () => switchView("study"),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6s3-2 10-2 10 2 10 2v13s-3-2-10-2-10 2-10 2V6z"/><line x1="12" y1="4" x2="12" y2="17"/></svg>`,
+      },
+      {
+        title: "Gym & Fitness",
+        sub: todayGym.split("—")[0].trim().slice(0, 14),
+        action: () => switchView("fitness"),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7v10M18 7v10M3 9v6M21 9v6M6 12h12"/></svg>`,
+      },
+      {
+        title: "Focus Shield",
+        sub: focusActive ? formatMMSS(focusSecondsLeft) : "Ready",
+        action: () => switchView("focus"),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-4z"/><path d="M9 12l2 2 4-4"/></svg>`,
+      },
+      {
+        title: "Time Schedule",
+        sub: `${schedCount} today`,
+        action: () => switchView("focus"),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
+      },
+      {
+        title: "Expense Tracker",
+        sub: `₹${spent.toLocaleString("en-IN")}`,
+        action: () => switchView("expenses"),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20"/><circle cx="16.5" cy="15" r="1.5"/></svg>`,
+      },
+      {
+        title: "Habit Tracker",
+        sub: `${habitsDone}/${state.habits.length} done`,
+        action: () => switchView("habits"),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#14b8a6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
+      },
+      {
+        title: "Notes",
+        sub: `${state.notes.length} notes`,
+        action: () => switchView("notes"),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`,
+      },
+      {
+        title: "Calendar",
+        sub: `${state.calendar.length} events`,
+        action: () => switchView("calendar"),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+      },
+      {
+        title: "My Progress",
+        sub: "Life OS Score",
+        action: () => switchView("progress"),
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>`,
+      },
+    ];
+
+    grid.innerHTML = tiles
+      .map(
+        (t, idx) => `
+        <button type="button" class="home-tile" data-home-tile="${idx}">
+          <div class="home-tile-icon">${t.svg}</div>
+          <div class="home-tile-title">${esc(t.title)}</div>
+          <div class="home-tile-sub">${esc(t.sub)}</div>
+        </button>
+      `
+      )
+      .join("");
+
+    grid.querySelectorAll("[data-home-tile]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.homeTile);
+        tiles[idx]?.action();
+      });
+    });
+  }
+
   function renderAll() {
     updateServiceStatusUI();
     updateRateLimitUI();
     updatePomoUI();
+    renderHome();
     renderAiGlance();
     renderHistory();
     renderChat();
@@ -2894,14 +3016,15 @@
       btn.addEventListener("click", () => switchView(btn.dataset.view));
     });
 
-    // Mobile drawer
+    // Mobile drawer & Home hero buttons
     document.getElementById("mobileMenuBtn").addEventListener("click", () => {
       document.getElementById("sidebar").classList.toggle("open");
       document.getElementById("drawerBackdrop").classList.toggle("open");
     });
-    document.getElementById("mobileMoreBtn").addEventListener("click", () => {
-      document.getElementById("sidebar").classList.toggle("open");
-      document.getElementById("drawerBackdrop").classList.toggle("open");
+    document.getElementById("homeVoiceTalkBtn").addEventListener("click", openVoiceAssistant);
+    document.getElementById("homeDailyReportBtn").addEventListener("click", () => {
+      switchView("ai");
+      sendChatMessage("Generate my daily report");
     });
     document.getElementById("drawerBackdrop").addEventListener("click", closeMobileDrawer);
     document.getElementById("mobileAiBtn").addEventListener("click", () => switchView("ai"));
