@@ -2821,7 +2821,6 @@
         <button type="button" class="home-tile" data-home-tile="${idx}">
           <div class="home-tile-icon">${t.svg}</div>
           <div class="home-tile-title">${esc(t.title)}</div>
-          <div class="home-tile-sub">${esc(t.sub)}</div>
         </button>
       `
       )

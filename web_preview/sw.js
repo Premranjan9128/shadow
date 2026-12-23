@@ -1,4 +1,4 @@
-const CACHE_NAME = "shadow-life-os-v13";
+const CACHE_NAME = "shadow-life-os-v14";
 const ASSETS = [
   "./",
   "./index.html",
