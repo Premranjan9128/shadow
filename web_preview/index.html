@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#4f46e5" />
+  <meta name="theme-color" id="metaThemeColor" content="#4f46e5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SHADOW" />
@@ -17,6 +17,9 @@
   <!-- ==================== LOGIN / CREATE ACCOUNT SCREEN ==================== -->
   <div class="auth-screen" id="authScreen">
     <div class="auth-card">
+      <div class="auth-top-actions">
+        <button type="button" class="ghost-btn" id="authThemeBtn" title="Switch Dark / Light theme">🌙 Dark</button>
+      </div>
       <div class="auth-brand">
         <div class="auth-logo">
           <img src="icons/shadow-logo.png" alt="SHADOW Wolf Logo" class="logo-img" />
@@ -66,7 +69,10 @@
         <img src="icons/shadow-logo.png" alt="SHADOW" class="logo-img logo-img-sm" />
         <span class="brand-text">SHADOW</span>
       </div>
-      <button class="icon-btn" id="mobileAiBtn" aria-label="Open SHADOW AI">◈</button>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button class="icon-btn" id="mobileThemeBtn" aria-label="Toggle Dark or Light theme" title="Toggle Theme">🌙</button>
+        <button class="icon-btn" id="mobileAiBtn" aria-label="Open SHADOW AI">◈</button>
+      </div>
     </header>
 
     <!-- Backdrop for mobile drawer -->
@@ -147,6 +153,9 @@
         </button>
         <button class="sidebar-util-btn" id="cloudSyncBtn" title="Sync data between Phone & PC">
           <span>☁</span> <span id="cloudSyncLabel">Local Mode</span>
+        </button>
+        <button class="sidebar-util-btn" id="themeToggleBtn" title="Switch Dark or Light theme">
+          <span id="themeToggleIcon">🌙</span> <span id="themeToggleLabel">Dark Mode</span>
         </button>
         <button class="sidebar-util-btn" id="openPermissionsBtn">
           <span>🔒</span> AI Permissions

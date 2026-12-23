@@ -3,7 +3,39 @@
 
   const USERS_KEY = "shadow_accounts_v1";
   const SESSION_KEY = "shadow_session_user_id_v1";
+  const THEME_KEY = "shadow_theme_v1";
   let currentUser = null;
+  let currentTheme = localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+
+  function applyTheme(theme) {
+    currentTheme = theme === "dark" ? "dark" : "light";
+    if (currentTheme === "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+    }
+    localStorage.setItem(THEME_KEY, currentTheme);
+
+    const isDark = currentTheme === "dark";
+    const meta = document.getElementById("metaThemeColor");
+    if (meta) meta.setAttribute("content", isDark ? "#070b14" : "#4f46e5");
+
+    const icon = document.getElementById("themeToggleIcon");
+    const label = document.getElementById("themeToggleLabel");
+    if (icon) icon.textContent = isDark ? "☀" : "🌙";
+    if (label) label.textContent = isDark ? "Light Mode" : "Dark Mode";
+
+    const mobBtn = document.getElementById("mobileThemeBtn");
+    if (mobBtn) mobBtn.textContent = isDark ? "☀" : "🌙";
+
+    const authBtn = document.getElementById("authThemeBtn");
+    if (authBtn) authBtn.textContent = isDark ? "☀ Light" : "🌙 Dark";
+  }
+
+  function toggleTheme() {
+    applyTheme(currentTheme === "dark" ? "light" : "dark");
+    showToast(currentTheme === "dark" ? "Dark Mode enabled 🌙" : "Light Mode enabled ☀");
+  }
 
   function getUserStorageKey(userId = currentUser?.id) {
     return userId ? `shadow_user_data_${userId}` : "shadow_life_os_state_v1";
@@ -2824,6 +2856,12 @@
     document.getElementById("logoutBtn").addEventListener("click", () => {
       openConfirmModal("Logout?", "Your data stays safely saved in your account.", logoutUser);
     });
+
+    // Dark / Light Theme Toggle
+    applyTheme(currentTheme);
+    document.getElementById("themeToggleBtn").addEventListener("click", toggleTheme);
+    document.getElementById("mobileThemeBtn").addEventListener("click", toggleTheme);
+    document.getElementById("authThemeBtn").addEventListener("click", toggleTheme);
 
     document.getElementById("cloudSyncBtn").addEventListener("click", async () => {
       if (!cloudSyncEnabled || !cloudToken) {
